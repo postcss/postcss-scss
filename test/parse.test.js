@@ -2,6 +2,7 @@ let { eachTest, jsonify } = require('postcss-parser-tests')
 let { equal } = require('uvu/assert')
 let { test } = require('uvu')
 
+let stringify = require('../lib/scss-stringify')
 let parse = require('../lib/scss-parse')
 
 eachTest((name, css, json) => {
@@ -30,6 +31,48 @@ test('parses variables', () => {
   let root = parse('$var: 1;')
   equal(root.first.prop, '$var')
   equal(root.first.value, '1')
+})
+
+test('exposes SCSS flags without removing them from the variable value', () => {
+  let css = '$gap: calc(1em + 2px) /* value */ !global /* flag */ !default;'
+  let root = parse(css)
+  let decl = root.first
+  equal(decl.raws.scssGlobal, true)
+  equal(decl.raws.scssDefault, true)
+  equal(decl.raws.scssValue, 'calc(1em + 2px) /* value */')
+  equal(decl.value.includes('!global'), true)
+  equal(decl.value.includes('!default'), true)
+  equal(root.toString(), css)
+  equal(root.toString(stringify), css)
+})
+
+test('keeps inline comments and the original flag order in SCSS output', () => {
+  let css = '$color: (red, blue) !default // setting\n  !global;'
+  let root = parse(css)
+  equal(root.first.raws.scssDefault, true)
+  equal(root.first.raws.scssGlobal, true)
+  equal(root.first.raws.scssValue, '(red, blue)')
+  equal(root.toString(stringify), css)
+  equal(root.toString(), css.replace('// setting', '/* setting*/'))
+})
+
+test('recognizes individual flags and does not infer flags from other text', () => {
+  let root = parse(
+    '$a: 1!default; $b: 2 !global /* tail */; ' +
+      '$c: "!global"; $d: fn(!default); $e: 3 /* !global */; ' +
+      '$f: 4 !default-more; --custom: 5 !global; color: red !default'
+  )
+  equal(root.nodes[0].raws.scssValue, '1')
+  equal(root.nodes[0].raws.scssDefault, true)
+  equal(root.nodes[0].raws.scssGlobal, undefined)
+  equal(root.nodes[1].raws.scssValue, '2')
+  equal(root.nodes[1].raws.scssGlobal, true)
+  equal(root.nodes[1].raws.scssDefault, undefined)
+  for (let decl of root.nodes.slice(2)) {
+    equal(decl.raws.scssDefault, undefined)
+    equal(decl.raws.scssGlobal, undefined)
+    equal(decl.raws.scssValue, undefined)
+  }
 })
 
 test('parses inline comments', () => {

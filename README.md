@@ -48,6 +48,12 @@ module.exports = {
 }
 ```
 
+For Sass variables, `decl.raws.scssDefault` and `decl.raws.scssGlobal` are
+`true` when the respective flag is present. For example, parsing
+`$gap: 1rem !default;` sets `decl.raws.scssValue` to `'1rem'`, while
+`decl.value` still includes the flag for round-trip serialization. These
+fields describe the parsed source; edit `decl.value` to change the output.
+
 [Stylelint]:    http://stylelint.io/
 
 
